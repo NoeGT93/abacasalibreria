@@ -27,4 +27,8 @@ assert.deepEqual(nextTier(caja, 10), { need: 40, price: 60, label: "Fardo" });
 const order = [{ code: "595-0", qty: 13 }, { code: "7406305019878 COD 1007-8", qty: 2 }];
 assert.deepEqual(decodeOrder(encodeOrder(order)), order);
 assert.deepEqual(decodeOrder("595-0*0~x*abc~%E0%A4*1"), []);
+// Docena igual a unidad: no aparece como escala ni como ahorro
+const igual = { prices: { unit: 10, dozen: 10, bundle: 8, distributor: null } };
+assert.deepEqual(priceFor(igual, 5), { price: 10, tier: "Unidad", total: 50 });
+assert.deepEqual(nextTier(igual, 1), { need: 23, price: 8, label: "Fardo" });
 console.log("pricing ok");

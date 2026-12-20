@@ -11,7 +11,8 @@ assert.throws(() => normalizeProduct({ ...base, code: "con espacio" }), /Código
 assert.throws(() => normalizeProduct({ ...base, name: "x" }), /nombre/);
 assert.throws(() => normalizeProduct({ ...base, prices: { unit: "" } }), /Falta el precio por unidad/);
 assert.throws(() => normalizeProduct({ ...base, prices: { unit: "abc" } }), /inválido/);
-assert.throws(() => normalizeProduct({ ...base, prices: { unit: "20", dozen: "20" } }), /docena debe ser menor/);
+assert.equal(normalizeProduct({ ...base, prices: { unit: "20", dozen: "20" } }).prices.dozen, 20); // igual al de unidad: permitido
+assert.throws(() => normalizeProduct({ ...base, prices: { unit: "20", dozen: "21" } }), /docena no puede ser mayor/);
 // Fardo: unidades por fardo y total -> precio por unidad
 const fardo = (bundle, bundleQty, bundleTotal) => normalizeProduct({ ...base, prices: { unit: "25.5", bundle }, bundleQty, bundleTotal });
 assert.deepEqual([fardo("1000", "50", true).prices.bundle, fardo("1000", "50", true).bundleQty], [20, 50]);
@@ -23,7 +24,7 @@ assert.throws(() => fardo("1", "500", true), /demasiado bajo/);
 assert.throws(() => fardo("1000", "", true), /cuántas unidades/);
 assert.throws(() => fardo("20", "3", false), /Unidades por fardo/);
 assert.throws(() => fardo("20", "2.5", false), /Unidades por fardo/);
-assert.throws(() => fardo("1500", "50", true), /fardo debe ser menor/);
+assert.throws(() => fardo("1500", "50", true), /fardo no puede ser mayor/);
 // Categoría desconocida -> "otros"
 assert.equal(normalizeProduct({ ...base, category: "xyz" }).category, "otros");
 

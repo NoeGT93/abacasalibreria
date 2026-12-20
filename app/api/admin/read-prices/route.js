@@ -35,8 +35,8 @@ export async function POST(req) {
     const code = String(d.codigo ?? "").trim();
     const qty = Math.round(Number(d.unidades_fardo));
     const bundleQty = qty > 1 && qty <= 10000 ? String(qty) : "";
-    // Un "precio de fardo" mayor o igual al de unidad no puede ser por unidad: es el total del fardo
-    const bundleTotal = !!prices.bundle && !!prices.unit && Number(prices.bundle) >= Number(prices.unit);
+    // Un "precio de fardo" mayor que el de unidad no puede ser por unidad: es el total del fardo
+    const bundleTotal = !!prices.bundle && !!prices.unit && Number(prices.bundle) > Number(prices.unit);
     if (!Object.values(prices).some(Boolean)) throw new Error("no se encontraron precios en la foto");
     return ok({ code: /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(code) ? code : "", prices, bundleQty, bundleTotal });
   } catch (e) {
