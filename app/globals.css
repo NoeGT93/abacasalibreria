@@ -258,8 +258,9 @@ button, a, [role="button"], label.btn { touch-action: manipulation; -webkit-user
 .ph { width: 100%; height: 100%; min-height: 48px; display: grid; place-content: center; justify-items: center; gap: 6px; color: #a2acb8; font-size: 12px; text-align: center; }
 .thumb .ph span, .line-img .ph span, .admin-thumb .ph span { display: none; }
 .card-img, .gallery-main, .line-img, .thumb, .admin-main, .admin-gallery-img, .admin-thumb { position: relative; }
-.card-img img, .line-img img, .thumb img, .admin-thumb img, .admin-gallery-img img { object-fit: cover; }
-.gallery-main img { object-fit: cover; }
+.line-img img, .thumb img, .admin-thumb img { object-fit: cover; }
+/* contain: se ve la foto completa aunque no sea 4:3 (fotos verticales del celular) */
+.card-img img, .gallery-main img, .admin-gallery-img img { object-fit: contain; }
 .admin-main img { object-fit: contain; }
 
 /* Ficha de producto */
@@ -433,7 +434,8 @@ button, a, [role="button"], label.btn { touch-action: manipulation; -webkit-user
 .admin-row[aria-pressed="true"] { background: var(--brand-tint); }
 .admin-no { flex: none; width: 22px; text-align: right; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .admin-thumb { flex: none; width: 48px; height: 48px; border-radius: 8px; background: var(--photo); overflow: hidden; display: grid; place-items: center; }
-.admin-thumb img, .admin-gallery-img img { width: 100%; height: 100%; object-fit: cover; }
+.admin-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.admin-gallery-img img { width: 100%; height: 100%; object-fit: contain; }
 .admin-row-text { flex: 1; min-width: 0; display: grid; font-size: 13px; }
 .admin-row-text span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .admin-empty { padding: 16px 8px; font-size: 14px; }
@@ -491,8 +493,8 @@ button, a, [role="button"], label.btn { touch-action: manipulation; -webkit-user
 .np-camera span { font-size: 13px; color: var(--muted); }
 .np-photos { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .np-photos li { display: grid; gap: 6px; align-content: start; padding: 8px; border-radius: var(--radius); background: var(--bg); box-shadow: var(--shadow); }
-.np-img { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--photo); }
-.np-img img { width: 100%; height: 100%; object-fit: cover; }
+.np-img { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--photo); }
+.np-img img { width: 100%; height: 100%; object-fit: contain; }
 .np-img .badge { position: absolute; left: 6px; top: 6px; }
 .np-meta { font-size: 12px; color: var(--muted); }
 .np-meta b { color: #146c3a; }

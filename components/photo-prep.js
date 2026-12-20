@@ -2,7 +2,9 @@
 // 1. Endereza según la orientación de la cámara y reduce a 1600 px como máximo.
 // 2. Si está oscura, mejora la iluminación (lib/photo-enhance.mjs).
 // 3. Comprime para web: WebP (o JPG si el navegador no genera WebP) buscando ≤ 250 KB sin bajar de calidad 0.6.
-// 4. Genera la miniatura WebP de 640 px y una copia de 512 px para que la IA reconozca el producto.
+// 4. Encuadra en 4:3 (el marco del sitio) sin recortar: si la foto es vertical, el producto completo va al
+//    centro y los lados se rellenan con la misma foto difuminada.
+// 5. Genera la miniatura WebP de 640 px y una copia de 512 px para que la IA reconozca el producto.
 import { applyLUT, levelsLUT, luma } from "@/lib/photo-enhance.mjs";
 
 const MAX_SIDE = 1600;
@@ -21,6 +23,29 @@ function scaled(source, side) {
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(source, 0, 0, c.width, c.height);
+  return c;
+}
+
+// Encuadre 4:3 de 1600×1200 como máximo. Fotos que ya son ~4:3 no cambian.
+const RATIO = 4 / 3;
+function frame(src) {
+  const r = src.width / src.height;
+  if (Math.abs(r / RATIO - 1) < 0.04) return src;
+  const W = Math.min(1600, Math.round(Math.max(src.width, src.height * RATIO)));
+  const H = Math.round(W / RATIO);
+  const c = canvasOf(W, H);
+  const ctx = c.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  // Fondo: la foto reducida a 24 px y ampliada = difuminado (funciona también en Safari, sin ctx.filter)
+  const tiny = canvasOf(24, Math.max(1, Math.round(24 / r)));
+  tiny.getContext("2d").drawImage(src, 0, 0, tiny.width, tiny.height);
+  const s = Math.max(W / src.width, H / src.height);
+  ctx.drawImage(tiny, (W - src.width * s) / 2, (H - src.height * s) / 2, src.width * s, src.height * s);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+  ctx.fillRect(0, 0, W, H);
+  // Producto completo al centro
+  const f = Math.min(W / src.width, H / src.height);
+  ctx.drawImage(src, (W - src.width * f) / 2, (H - src.height * f) / 2, src.width * f, src.height * f);
   return c;
 }
 
@@ -54,13 +79,15 @@ export async function preparePhoto(file, { enhance = true } = {}) {
     ctx.putImageData(img, 0, 0);
   }
 
-  let blob = await compress(full);
-  // Foto ya liviana y sin cambios (sin mejora de luz ni reducción): se conserva la original
-  const untouched = !levels && full.width === original.width && full.height === original.height;
+  const out = frame(full);
+  let blob = await compress(out);
+  // Foto ya liviana y sin cambios (sin mejora de luz, reducción ni encuadre): se conserva la original
+  const untouched = !levels && out === full && full.width === original.width && full.height === original.height;
   if (untouched && /^image\/(jpeg|webp)$/.test(file.type) && file.size < blob.size) blob = file;
   const ext = blob.type === "image/webp" ? "webp" : "jpg";
   const name = `foto-${Date.now().toString(36)}.${ext}`;
-  const thumbBlob = await toBlob(scaled(full, THUMB), "image/webp", 0.78);
+  const thumbBlob = await toBlob(scaled(out, THUMB), "image/webp", 0.78);
+  // La IA ve la foto sin el relleno
   const aiImage = scaled(full, AI_SIDE).toDataURL("image/jpeg", 0.8);
 
   return {
@@ -72,7 +99,7 @@ export async function preparePhoto(file, { enhance = true } = {}) {
     aiImage,
     enhanced: !!levels,
     original,
-    final: { width: full.width, height: full.height, size: blob.size },
+    final: { width: out.width, height: out.height, size: blob.size },
   };
 }
 
