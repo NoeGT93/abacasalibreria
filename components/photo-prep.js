@@ -2,8 +2,8 @@
 // 1. Endereza según la orientación de la cámara y reduce a 1600 px como máximo.
 // 2. Si está oscura, mejora la iluminación (lib/photo-enhance.mjs).
 // 3. Comprime para web: WebP (o JPG si el navegador no genera WebP) buscando ≤ 250 KB sin bajar de calidad 0.6.
-// 4. Encuadra en 4:3 (el marco del sitio) sin recortar: si la foto es vertical, el producto completo va al
-//    centro y los lados se rellenan con la misma foto difuminada.
+// 4. Encuadra en 3:4 vertical (el marco del sitio) sin recortar: las fotos 3:4 del celular quedan igual; otras
+//    van completas al centro y el espacio sobrante se rellena con la misma foto difuminada.
 // 5. Genera la miniatura WebP de 640 px y una copia de 512 px para que la IA reconozca el producto.
 import { applyLUT, levelsLUT, luma } from "@/lib/photo-enhance.mjs";
 
@@ -26,13 +26,15 @@ function scaled(source, side) {
   return c;
 }
 
-// Encuadre 4:3 de 1600×1200 como máximo. Fotos que ya son ~4:3 no cambian.
-const RATIO = 4 / 3;
+// Encuadre 3:4 de 1200×1600 como máximo. Fotos que ya son ~3:4 no cambian.
+const RATIO = 3 / 4;
 function frame(src) {
   const r = src.width / src.height;
   if (Math.abs(r / RATIO - 1) < 0.04) return src;
-  const W = Math.min(1600, Math.round(Math.max(src.width, src.height * RATIO)));
-  const H = Math.round(W / RATIO);
+  const w = Math.max(src.width, src.height * RATIO);
+  const k = Math.min(1, MAX_SIDE / Math.max(w, w / RATIO));
+  const W = Math.round(w * k);
+  const H = Math.round((w / RATIO) * k);
   const c = canvasOf(W, H);
   const ctx = c.getContext("2d");
   ctx.imageSmoothingQuality = "high";
