@@ -104,3 +104,11 @@ export async function preparePhoto(file, { enhance = true } = {}) {
 }
 
 export const kb = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
+
+// Copia legible de una foto (pantalla del sistema, etiqueta) para que la IA lea texto y números.
+export async function photoForReading(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const url = scaled(bmp, 1280).toDataURL("image/jpeg", 0.85);
+  bmp.close?.();
+  return url;
+}

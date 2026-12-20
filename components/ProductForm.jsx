@@ -4,7 +4,8 @@ import { CATEGORIES } from "@/lib/config";
 export const EMPTY_PRODUCT = { code: "", name: "", category: "otros", description: "", prices: { unit: "", dozen: "", bundle: "", distributor: "" } };
 
 // Campos del producto. value/onChange con la forma de EMPTY_PRODUCT; los precios se validan en el servidor.
-export default function ProductForm({ value, onChange, codeLocked = false, codeRef, aiState }) {
+// onScanCode / onPricePhoto: botones para leer el código de barras y los precios con la cámara (opcionales).
+export default function ProductForm({ value, onChange, codeLocked = false, codeRef, aiState, onScanCode, onPricePhoto, reading }) {
   const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
   const setPrice = (k) => (e) => onChange({ ...value, prices: { ...value.prices, [k]: e.target.value } });
   const money = (k, label, hint, required = false) => (
@@ -21,11 +22,20 @@ export default function ProductForm({ value, onChange, codeLocked = false, codeR
     <div className="pf">
       <label className="pf-field">
         <span>Código *</span>
-        <input ref={codeRef} value={value.code} onChange={set("code")} required disabled={codeLocked} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={40} placeholder="Ej. 20250429051" />
+        <span className="pf-code">
+          {/* Un lector de código de barras USB/Bluetooth escribe aquí y termina con Enter: pasa al siguiente campo sin enviar */}
+          <input ref={codeRef} value={value.code} onChange={set("code")} required disabled={codeLocked} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={40} placeholder="Escanea o escribe el código"
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.closest(".pf").querySelector("[data-next]")?.focus(); } }} />
+          {onScanCode && !codeLocked && (
+            <button type="button" className="btn btn-secondary pf-scan" onClick={onScanCode} disabled={reading === "code"}>
+              <BarcodeIcon /> {reading === "code" ? "Leyendo…" : "Escanear"}
+            </button>
+          )}
+        </span>
       </label>
       <label className="pf-field">
         <span>Nombre * {aiState === "loading" && <em className="pf-ai">Reconociendo producto…</em>}{aiState === "done" && <em className="pf-ai">Sugerido por la IA · revísalo</em>}</span>
-        <input value={value.name} onChange={set("name")} required minLength={2} maxLength={120} placeholder="Nombre del producto" />
+        <input data-next value={value.name} onChange={set("name")} required minLength={2} maxLength={120} placeholder="Nombre del producto" />
       </label>
       <label className="pf-field">
         <span>Categoría</span>
@@ -37,6 +47,11 @@ export default function ProductForm({ value, onChange, codeLocked = false, codeR
         <span>Descripción</span>
         <textarea rows={2} value={value.description} onChange={set("description")} maxLength={500} placeholder="Material, color, cantidad…" />
       </label>
+      {onPricePhoto && (
+        <button type="button" className="np-chip pf-price-photo" onClick={onPricePhoto} disabled={reading === "prices"}>
+          {reading === "prices" ? "Leyendo precios…" : "📷 Copiar precios desde una foto del sistema"}
+        </button>
+      )}
       <div className="pf-prices">
         {money("unit", "Precio unidad", null, true)}
         {money("dozen", "Precio docena", "Por unidad, desde 4")}
@@ -55,3 +70,9 @@ export const toForm = (p) => ({
   description: p.description || "",
   prices: Object.fromEntries(["unit", "dozen", "bundle", "distributor"].map((k) => [k, p.prices?.[k] != null ? String(p.prices[k]) : ""])),
 });
+
+const BarcodeIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <path d="M4 6v12M7 6v12M10.5 6v12M14 6v12M17 6v12M20 6v12" />
+  </svg>
+);

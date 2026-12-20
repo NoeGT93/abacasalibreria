@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState } from "react";
 import AdminLogin from "@/components/AdminLogin";
 import ProductForm, { EMPTY_PRODUCT } from "@/components/ProductForm";
-import { kb, preparePhoto } from "@/components/photo-prep";
+import { kb, photoForReading, preparePhoto } from "@/components/photo-prep";
+import { readBarcode } from "@/components/barcode";
 
 export default function NewProduct() {
   const [auth, setAuth] = useState("checking"); // checking | login | ok
@@ -14,8 +15,11 @@ export default function NewProduct() {
   const [status, setStatus] = useState(null); // { type, text }
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState(null); // productos en el catálogo
+  const [reading, setReading] = useState(null); // null | code | prices
   const camera = useRef(null);
   const gallery = useRef(null);
+  const scanInput = useRef(null);
+  const pricesInput = useRef(null);
   const codeRef = useRef(null);
   const formRef = useRef(null);
 
@@ -63,6 +67,7 @@ export default function NewProduct() {
       setStatus(null);
       if (first) {
         identify(ready[0]);
+        readBarcode(files[0]).then((code) => code && setForm((f) => (f.code ? f : { ...f, code }))).catch(() => {});
         // Foto lista: pasa a los demás campos
         requestAnimationFrame(() => {
           formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -72,6 +77,49 @@ export default function NewProduct() {
     } catch (e) {
       setStatus({ type: "error", text: `No se pudo leer la foto: ${e.message}` });
     }
+  }
+
+  // Foto del código de barras (botón Escanear). Si no se lee, se pide escribirlo.
+  async function scanCode(file) {
+    if (!file) return;
+    setReading("code");
+    try {
+      const code = await readBarcode(file);
+      if (!code) throw new Error();
+      setForm((f) => ({ ...f, code }));
+      setStatus({ type: "ok", text: `Código leído: ${code}` });
+      requestAnimationFrame(() => codeRef.current?.closest(".pf")?.querySelector("[data-next]")?.focus());
+    } catch {
+      setStatus({ type: "error", text: "No se pudo leer el código de barras. Escríbelo a mano o toma la foto más cerca y con buena luz." });
+      requestAnimationFrame(() => codeRef.current?.focus());
+    }
+    setReading(null);
+  }
+
+  // Foto de la pantalla del sistema: copia los precios (y el código si aún no hay)
+  async function readPrices(file) {
+    if (!file) return;
+    setReading("prices");
+    try {
+      const res = await fetch("/api/admin/read-prices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image: await photoForReading(file) }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `Error ${res.status}`);
+      setForm((f) => ({
+        ...f,
+        code: f.code || json.code,
+        prices: Object.fromEntries(Object.entries(f.prices).map(([k, v]) => [k, json.prices[k] || v])),
+      }));
+      const differs = json.code && form.code && json.code.toUpperCase() !== form.code.trim().toUpperCase();
+      setStatus({
+        type: differs ? "error" : "ok",
+        text: differs
+          ? `Ojo: la pantalla muestra el código ${json.code}, distinto del escaneado (${form.code}). Revisa antes de publicar.`
+          : "Precios copiados de la foto. Revísalos antes de publicar.",
+      });
+    } catch (e) {
+      setStatus({ type: "error", text: e.message });
+    }
+    setReading(null);
   }
 
   // Quitar o volver a aplicar la mejora de luz sobre la foto original
@@ -143,6 +191,8 @@ export default function NewProduct() {
       {/* capture="environment": abre directo la cámara trasera en el celular */}
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input ref={gallery} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+      <input ref={scanInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { scanCode(e.target.files[0]); e.target.value = ""; }} />
+      <input ref={pricesInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { readPrices(e.target.files[0]); e.target.value = ""; }} />
 
       {!photos.length ? (
         <div className="np-start">
@@ -177,7 +227,8 @@ export default function NewProduct() {
       )}
 
       <form ref={formRef} className="np-form" onSubmit={save}>
-        <ProductForm value={form} onChange={setForm} codeRef={codeRef} aiState={ai} />
+        <ProductForm value={form} onChange={setForm} codeRef={codeRef} aiState={ai} reading={reading}
+          onScanCode={() => scanInput.current.click()} onPricePhoto={() => pricesInput.current.click()} />
         <div className="np-actions">
           <button className="btn btn-primary" disabled={busy || !photos.length}>{busy ? "Publicando…" : "Publicar producto"}</button>
           {photos.length > 0 && <button type="button" className="link-btn" disabled={busy} onClick={reset}>Empezar de nuevo</button>}
