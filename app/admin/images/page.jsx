@@ -22,7 +22,7 @@ export default function AdminImages() {
   const [auth, setAuth] = useState("checking"); // checking | login | ok
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState("all");
+  const [tab, setTab] = useState("all"); // all | pending | without
   const [status, setStatus] = useState(null); // { type: ok|error|info, text }
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState([]); // fotos elegidas, aún sin publicar
@@ -36,14 +36,21 @@ export default function AdminImages() {
     if (!res.ok) throw new Error(json.error || `Error ${res.status}`);
     setData(json);
     setLoadedAt(Date.now());
-    return json;
     setAuth("ok");
     if (okText) setStatus({ type: "ok", text: okText });
+    return json;
   }
 
   const reload = () => call().catch((e) => setStatus({ type: "error", text: e.message }));
   useEffect(() => {
+    // ?tab=pending: viene de "Pendientes de precio"
+    const t = new URLSearchParams(location.search).get("tab");
+    if (["pending", "without"].includes(t)) setTab(t);
     reload();
+    // Dos personas trabajan a la vez: al volver a esta pestaña se ven los productos nuevos
+    const onFocus = () => document.visibilityState === "visible" && reload();
+    document.addEventListener("visibilitychange", onFocus);
+    return () => document.removeEventListener("visibilitychange", onFocus);
   }, []);
 
   const products = useMemo(() => {
@@ -54,14 +61,18 @@ export default function AdminImages() {
     });
   }, [data]);
 
-  const counts = { all: products.length, with: products.filter((p) => p.gallery.length).length };
-  counts.without = counts.all - counts.with;
+  const isPending = (p) => p.prices?.unit == null;
+  const counts = {
+    all: products.length,
+    pending: products.filter(isPending).length,
+    without: products.filter((p) => !p.gallery.length).length,
+  };
 
   const shown = useMemo(() => {
     const q = query.toLowerCase().trim();
     return products.filter(
       (p) =>
-        (tab === "all" || (tab === "with") === p.gallery.length > 0) &&
+        (tab === "all" || (tab === "pending" ? isPending(p) : !p.gallery.length)) &&
         (!q || `${p.code} ${p.name} ${p.description}`.toLowerCase().includes(q))
     );
   }, [products, query, tab]);
@@ -69,7 +80,7 @@ export default function AdminImages() {
   const current = products.find((p) => p.code === selected);
   // ?w=640: miniatura (o la foto completa si no tiene). La marca de tiempo evita ver una versión anterior en caché.
   const src = (url) => `${url}?w=640&v=${loadedAt}`;
-  const savedText = "Ya está visible en el catálogo.";
+  const savedText = current && isPending(current) ? "Sigue pendiente de precios: no se ve en el catálogo." : "Ya está visible en el catálogo.";
 
   function select(code) {
     clearPending();
@@ -134,10 +145,11 @@ export default function AdminImages() {
     e.preventDefault();
     setBusy(true);
     try {
-      const json = await call({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: selected, product: edit }) }, `Datos guardados. ${savedText}`, "/api/admin/products");
+      const json = await call({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: selected, product: edit }) }, null, "/api/admin/products");
       // Volver a lo guardado (p. ej. el total del fardo ya convertido a precio por unidad)
       const saved = json?.products?.find((x) => x.code === selected);
       if (saved) setEdit(toForm(saved));
+      if (saved) setStatus({ type: "ok", text: isPending(saved) ? "Datos guardados. Sigue pendiente de precios." : "Precios guardados. Ya está visible en el catálogo." });
     } catch (e) {
       setStatus({ type: "error", text: e.message });
     }
@@ -181,8 +193,8 @@ export default function AdminImages() {
         <div>
           <h1 className="page-title">Productos</h1>
           <p className="muted">
-            {counts.with} de {counts.all} productos con fotografía ·{" "}
-            Los cambios se ven en el catálogo al instante.
+            {counts.all} productos · {counts.pending} pendientes de precio ·{" "}
+            Los productos con precio se ven en el catálogo al instante.
           </p>
         </div>
         <div className="admin-actions">
@@ -199,7 +211,7 @@ export default function AdminImages() {
         <div className="admin-list">
           <input className="admin-filter" type="search" placeholder="Buscar por código o nombre" value={query} onChange={(e) => setQuery(e.target.value)} />
           <div className="admin-tabs" role="group" aria-label="Filtrar">
-            {[["all", "Todos"], ["without", "Sin foto"], ["with", "Con foto"]].map(([k, label]) => (
+            {[["all", "Todos"], ["pending", "Sin precio"], ["without", "Sin foto"]].map(([k, label]) => (
               <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{label} ({counts[k]})</button>
             ))}
           </div>
@@ -211,6 +223,7 @@ export default function AdminImages() {
                   <span className="admin-row-text">
                     <strong>{p.code}</strong>
                     <span>{p.name}</span>
+                    {isPending(p) && <em className="admin-pending">Sin precio</em>}
                   </span>
                   <span className={`dot ${p.gallery.length ? "on" : ""}`} title={p.gallery.length ? "Con foto" : "Sin foto"}>{p.gallery.length}</span>
                 </button>
@@ -232,9 +245,11 @@ export default function AdminImages() {
 
               {edit && (
                 <form className="np-form" onSubmit={saveProduct}>
-                  <ProductForm value={edit} onChange={setEdit} codeLocked />
+                  <ProductForm value={edit} onChange={setEdit} codeLocked onStatus={setStatus} />
                   <div className="np-actions">
-                    <button className="btn btn-primary" disabled={busy}>Guardar datos</button>
+                    <button className="btn btn-primary" disabled={busy}>
+                      {isPending(current) && String(edit.prices.unit).trim() ? "Guardar y publicar" : "Guardar datos"}
+                    </button>
                     <button type="button" className="link-btn danger" disabled={busy} onClick={deleteProduct}>Borrar producto</button>
                   </div>
                 </form>
@@ -284,7 +299,7 @@ export default function AdminImages() {
                           <span className="admin-gallery-img"><img src={p.preview} alt="" /></span>
                           <span className="fname" title={p.file.name}>{p.file.name}</span>
                           <span className="fmeta">{p.size} · {kb(p.file.size)}</span>
-                          {!p.ratioOk && <span className="warn">No es 4:3: puede recortarse</span>}
+                          
                           <label className="radio">
                             <input type="radio" name="pending-main" checked={p.id === pendingMain} onChange={() => setPendingMain(p.id)} /> Principal
                           </label>

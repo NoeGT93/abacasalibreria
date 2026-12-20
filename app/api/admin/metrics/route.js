@@ -7,6 +7,6 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req) {
   if (!isAuthed(req.cookies.get(COOKIE)?.value)) return NextResponse.json({ error: "Sesión requerida" }, { status: 401 });
-  const names = Object.fromEntries((await getProducts()).map((p) => [p.code, p.name]));
+  const names = Object.fromEntries((await getProducts(true)).map((p) => [p.code, p.name]));
   return NextResponse.json({ days: await lastDays(30), names }, { headers: { "Cache-Control": "no-store" } });
 }

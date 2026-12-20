@@ -1,11 +1,48 @@
 "use client";
+import { useRef, useState } from "react";
 import { CATEGORIES } from "@/lib/config";
+import { photoForReading } from "@/components/photo-prep";
 
 export const EMPTY_PRODUCT = { code: "", name: "", category: "otros", description: "", prices: { unit: "", dozen: "", bundle: "", distributor: "" }, bundleQty: "", bundleTotal: false };
 
 // Campos del producto. value/onChange con la forma de EMPTY_PRODUCT; los precios se validan en el servidor.
-// onScanCode / onPricePhoto: botones para leer el código de barras y los precios con la cámara (opcionales).
-export default function ProductForm({ value, onChange, codeLocked = false, codeRef, aiState, onScanCode, onPricePhoto, reading }) {
+// onChange recibe un valor o una función (setState). onScanCode: botón para leer el código de barras (opcional).
+// showPrices=false oculta los precios (fase 1: foto y código; los precios los pone otra persona después).
+// onStatus: mensajes de la lectura de precios desde una foto del sistema.
+export default function ProductForm({ value, onChange, codeLocked = false, codeRef, aiState, onScanCode, reading, showPrices = true, onStatus = () => {} }) {
+  const pricesInput = useRef(null);
+  const [readingPrices, setReadingPrices] = useState(false);
+
+  // Foto de la pantalla del sistema: copia los precios (y el código si aún no hay)
+  async function readPrices(file) {
+    if (!file) return;
+    setReadingPrices(true);
+    try {
+      const res = await fetch("/api/admin/read-prices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image: await photoForReading(file) }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `Error ${res.status}`);
+      onChange((f) => ({
+        ...f,
+        code: f.code || json.code,
+        prices: Object.fromEntries(Object.entries(f.prices).map(([k, v]) => [k, json.prices[k] || v])),
+        ...(json.prices.bundle && { bundleTotal: json.bundleTotal }),
+        bundleQty: json.bundleQty || f.bundleQty,
+      }));
+      const differs = json.code && value.code && json.code.toUpperCase() !== value.code.trim().toUpperCase();
+      onStatus({
+        type: differs ? "error" : "ok",
+        text: differs
+          ? `Ojo: la pantalla muestra el código ${json.code}, distinto del de este producto (${value.code}). Revisa antes de guardar.`
+          : json.bundleTotal && !json.bundleQty && !value.bundleQty
+            ? "Precios copiados. El fardo parece ser el total: escribe cuántas unidades trae para calcular el precio por unidad."
+            : "Precios copiados de la foto. Revísalos antes de guardar.",
+      });
+    } catch (e) {
+      onStatus({ type: "error", text: e.message });
+    }
+    setReadingPrices(false);
+  }
+
   const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
   const setPrice = (k) => (e) => onChange({ ...value, prices: { ...value.prices, [k]: e.target.value } });
   // Vista previa del precio por unidad cuando el fardo se escribe como total
@@ -52,13 +89,13 @@ export default function ProductForm({ value, onChange, codeLocked = false, codeR
         <span>Descripción</span>
         <textarea rows={2} value={value.description} onChange={set("description")} maxLength={500} placeholder="Material, color, cantidad…" />
       </label>
-      {onPricePhoto && (
-        <button type="button" className="np-chip pf-price-photo" onClick={onPricePhoto} disabled={reading === "prices"}>
-          {reading === "prices" ? "Leyendo precios…" : "📷 Copiar precios desde una foto del sistema"}
-        </button>
-      )}
+      {showPrices && (<>
+      <input ref={pricesInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { readPrices(e.target.files[0]); e.target.value = ""; }} />
+      <button type="button" className="np-chip pf-price-photo" onClick={() => pricesInput.current.click()} disabled={readingPrices}>
+        {readingPrices ? "Leyendo precios…" : "📷 Copiar precios desde una foto del sistema"}
+      </button>
       <div className="pf-prices">
-        {money("unit", "Precio unidad", null, true)}
+        {money("unit", "Precio unidad", value.prices.unit ? null : "Sin precio = pendiente, no se publica")}
         {money("dozen", "Precio docena", "Por unidad, desde 4")}
         {money("distributor", "Distribuidor", "Si no hay fardo")}
       </div>
@@ -76,6 +113,7 @@ export default function ProductForm({ value, onChange, codeLocked = false, codeR
           ))}
         </div>
       </fieldset>
+      </>)}
     </div>
   );
 }

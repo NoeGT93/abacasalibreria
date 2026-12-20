@@ -9,7 +9,9 @@ assert.deepEqual(p, { code: "595-A", name: "Cuaderno Scribe", description: "", c
 // Errores claros
 assert.throws(() => normalizeProduct({ ...base, code: "con espacio" }), /Código inválido/);
 assert.throws(() => normalizeProduct({ ...base, name: "x" }), /nombre/);
-assert.throws(() => normalizeProduct({ ...base, prices: { unit: "" } }), /Falta el precio por unidad/);
+// Sin precio de unidad = pendiente (fase 1: foto y código; los precios después)
+assert.equal(normalizeProduct({ ...base, prices: { unit: "" } }).prices.unit, null);
+assert.equal(normalizeProduct({ ...base, prices: { unit: "", dozen: "5" } }).prices.dozen, 5);
 assert.throws(() => normalizeProduct({ ...base, prices: { unit: "abc" } }), /inválido/);
 assert.equal(normalizeProduct({ ...base, prices: { unit: "20", dozen: "20" } }).prices.dozen, 20); // igual al de unidad: permitido
 assert.throws(() => normalizeProduct({ ...base, prices: { unit: "20", dozen: "21" } }), /docena no puede ser mayor/);

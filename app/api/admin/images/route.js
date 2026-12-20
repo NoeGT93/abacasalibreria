@@ -5,7 +5,7 @@ import { addImages, removeImage, setMain } from "@/lib/photos";
 export const dynamic = "force-dynamic";
 
 async function exists(code) {
-  return (await getProducts()).some((p) => p.code === code);
+  return (await getProducts(true)).some((p) => p.code === code);
 }
 
 export async function GET(req) {

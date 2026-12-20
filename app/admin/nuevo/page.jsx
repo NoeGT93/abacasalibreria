@@ -1,10 +1,11 @@
 "use client";
-// Alta de productos desde el celular: tomar foto → se comprime y mejora la luz → la IA sugiere
-// nombre, categoría y descripción → se piden código y precios → se publica al instante.
+// Fase 1 (celular): tomar foto → se comprime y mejora la luz → la IA sugiere nombre, categoría y descripción →
+// se escanea el código → se guarda "pendiente de precios". La fase 2 (precios) se hace en /admin/images.
+// Si se ponen precios aquí mismo, se publica al instante.
 import { useEffect, useRef, useState } from "react";
 import AdminLogin from "@/components/AdminLogin";
 import ProductForm, { EMPTY_PRODUCT } from "@/components/ProductForm";
-import { kb, photoForReading, preparePhoto } from "@/components/photo-prep";
+import { kb, preparePhoto } from "@/components/photo-prep";
 import { readBarcode } from "@/components/barcode";
 
 export default function NewProduct() {
@@ -14,12 +15,12 @@ export default function NewProduct() {
   const [ai, setAi] = useState(null); // null | loading | done | error
   const [status, setStatus] = useState(null); // { type, text }
   const [busy, setBusy] = useState(false);
-  const [count, setCount] = useState(null); // productos en el catálogo
+  const [count, setCount] = useState(null); // { all, pending }
+  const [withPrices, setWithPrices] = useState(false); // la misma persona pone los precios ahora
   const [reading, setReading] = useState(null); // null | code | prices
   const camera = useRef(null);
   const gallery = useRef(null);
   const scanInput = useRef(null);
-  const pricesInput = useRef(null);
   const codeRef = useRef(null);
   const formRef = useRef(null);
 
@@ -28,7 +29,7 @@ export default function NewProduct() {
     if (res.status === 401) return setAuth("login");
     const json = await res.json().catch(() => ({}));
     if (!res.ok) return setStatus({ type: "error", text: json.error || `Error ${res.status}` });
-    setCount(json.products.length);
+    setCount(counts(json.products));
     setAuth("ok");
   }
   useEffect(() => {
@@ -96,36 +97,6 @@ export default function NewProduct() {
     setReading(null);
   }
 
-  // Foto de la pantalla del sistema: copia los precios (y el código si aún no hay)
-  async function readPrices(file) {
-    if (!file) return;
-    setReading("prices");
-    try {
-      const res = await fetch("/api/admin/read-prices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image: await photoForReading(file) }) });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || `Error ${res.status}`);
-      setForm((f) => ({
-        ...f,
-        code: f.code || json.code,
-        prices: Object.fromEntries(Object.entries(f.prices).map(([k, v]) => [k, json.prices[k] || v])),
-        ...(json.prices.bundle && { bundleTotal: json.bundleTotal }),
-        bundleQty: json.bundleQty || f.bundleQty,
-      }));
-      const differs = json.code && form.code && json.code.toUpperCase() !== form.code.trim().toUpperCase();
-      setStatus({
-        type: differs ? "error" : "ok",
-        text: differs
-          ? `Ojo: la pantalla muestra el código ${json.code}, distinto del escaneado (${form.code}). Revisa antes de publicar.`
-          : json.bundleTotal && !json.bundleQty && !form.bundleQty
-            ? "Precios copiados. El fardo parece ser el total: escribe cuántas unidades trae para calcular el precio por unidad."
-            : "Precios copiados de la foto. Revísalos antes de publicar.",
-      });
-    } catch (e) {
-      setStatus({ type: "error", text: e.message });
-    }
-    setReading(null);
-  }
-
   // Quitar o volver a aplicar la mejora de luz sobre la foto original
   async function toggleEnhance(photo) {
     const redo = await preparePhoto(photo.source, { enhance: !photo.enhanced });
@@ -149,10 +120,12 @@ export default function NewProduct() {
   async function save(e) {
     e.preventDefault();
     if (!photos.length) return setStatus({ type: "error", text: "Toma al menos una foto del producto." });
+    const priced = withPrices && String(form.prices.unit).trim() !== "";
     setBusy(true);
     setStatus({ type: "info", text: "Guardando…" });
     const fd = new FormData();
-    fd.append("product", JSON.stringify(form));
+    // Sin "poner precios ahora" se guarda sin precios aunque se hayan escrito: los pone la fase 2
+    fd.append("product", JSON.stringify(withPrices ? form : { ...form, prices: EMPTY_PRODUCT.prices, bundleQty: "", bundleTotal: false }));
     photos.forEach((p) => {
       fd.append("files", p.file);
       if (p.thumb) fd.append("thumbs", p.thumb);
@@ -163,8 +136,13 @@ export default function NewProduct() {
       const json = await res.json().catch(() => ({}));
       if (res.status === 401) return setAuth("login");
       if (!res.ok) throw new Error(json.error || `Error ${res.status}`);
-      setCount(json.products.length);
-      setStatus({ type: "ok", text: `Publicado: ${form.name} (${form.code.trim()}). Ya aparece en el catálogo.` });
+      setCount(counts(json.products));
+      setStatus({
+        type: "ok",
+        text: priced
+          ? `Publicado: ${form.name} (${form.code.trim()}). Ya aparece en el catálogo.`
+          : `Guardado: ${form.name} (${form.code.trim()}). Queda pendiente de precios.`,
+      });
       reset();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
@@ -184,10 +162,11 @@ export default function NewProduct() {
       <div className="admin-top">
         <div>
           <h1 className="page-title">Nuevo producto</h1>
-          <p className="muted">{count != null && `${count} productos en el catálogo · `}Toma la foto y completa los datos.</p>
+          <p className="muted">Toma la foto y escanea el código. Los precios se ponen después en Productos.</p>
         </div>
         <div className="admin-actions">
-          <a className="btn btn-secondary" href="/admin/images">Productos</a>
+          {count?.pending > 0 && <a className="btn btn-secondary" href="/admin/images?tab=pending">Pendientes de precio ({count.pending})</a>}
+          <a className="btn btn-secondary" href="/admin/images">Productos{count ? ` (${count.all})` : ""}</a>
         </div>
       </div>
       {status && <p className={`admin-status is-${status.type}`} role="status">{status.text}</p>}
@@ -196,7 +175,6 @@ export default function NewProduct() {
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input ref={gallery} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input ref={scanInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { scanCode(e.target.files[0]); e.target.value = ""; }} />
-      <input ref={pricesInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { readPrices(e.target.files[0]); e.target.value = ""; }} />
 
       {!photos.length ? (
         <div className="np-start">
@@ -232,15 +210,22 @@ export default function NewProduct() {
 
       <form ref={formRef} className="np-form" onSubmit={save}>
         <ProductForm value={form} onChange={setForm} codeRef={codeRef} aiState={ai} reading={reading}
-          onScanCode={() => scanInput.current.click()} onPricePhoto={() => pricesInput.current.click()} />
+          onScanCode={() => scanInput.current.click()} showPrices={withPrices} onStatus={setStatus} />
+        <label className="np-check">
+          <input type="checkbox" checked={withPrices} onChange={(e) => setWithPrices(e.target.checked)} /> Poner los precios ahora y publicar
+        </label>
         <div className="np-actions">
-          <button className="btn btn-primary" disabled={busy || !photos.length}>{busy ? "Publicando…" : "Publicar producto"}</button>
+          <button className="btn btn-primary" disabled={busy || !photos.length}>
+            {busy ? "Guardando…" : withPrices ? "Publicar producto" : "Guardar · pendiente de precios"}
+          </button>
           {photos.length > 0 && <button type="button" className="link-btn" disabled={busy} onClick={reset}>Empezar de nuevo</button>}
         </div>
       </form>
     </section>
   );
 }
+
+const counts = (list) => ({ all: list.length, pending: list.filter((p) => p.prices?.unit == null).length });
 
 const CameraIcon = () => (
   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
