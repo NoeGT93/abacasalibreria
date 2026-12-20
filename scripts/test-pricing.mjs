@@ -18,6 +18,11 @@ assert.equal(priceFor(noUnit, 4).price, 50);
 assert.deepEqual(nextTier(kit, 1), { need: 3, price: 65, label: "Por mayor" });
 assert.deepEqual(nextTier(kit, 4), { need: 20, price: 60, label: "Fardo" });
 assert.equal(nextTier(kit, 24), null);
+// Fardo con sus propias unidades
+const caja = { ...kit, bundleQty: 50 };
+assert.equal(priceFor(caja, 49).tier, "Por mayor");
+assert.deepEqual(priceFor(caja, 50), { price: 60, tier: "Fardo", total: 3000 });
+assert.deepEqual(nextTier(caja, 10), { need: 40, price: 60, label: "Fardo" });
 // Enlace de pedido: ida y vuelta, también con códigos con espacios
 const order = [{ code: "595-0", qty: 13 }, { code: "7406305019878 COD 1007-8", qty: 2 }];
 assert.deepEqual(decodeOrder(encodeOrder(order)), order);

@@ -70,7 +70,7 @@ export default function ProductDetail({ product }) {
             })}
             {extraDistributor && (
               <div className="tier tier-static">
-                <span className="tier-name">Distribuidor <span className="tier-range">{BUNDLE_QTY}+ u.</span></span>
+                <span className="tier-name">Distribuidor <span className="tier-range">{product.bundleQty || BUNDLE_QTY}+ u.</span></span>
                 <span className="tier-price">{money(distributor)} <span className="muted">c/u</span></span>
               </div>
             )}

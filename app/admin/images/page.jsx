@@ -36,6 +36,7 @@ export default function AdminImages() {
     if (!res.ok) throw new Error(json.error || `Error ${res.status}`);
     setData(json);
     setLoadedAt(Date.now());
+    return json;
     setAuth("ok");
     if (okText) setStatus({ type: "ok", text: okText });
   }
@@ -133,7 +134,10 @@ export default function AdminImages() {
     e.preventDefault();
     setBusy(true);
     try {
-      await call({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: selected, product: edit }) }, `Datos guardados. ${savedText}`, "/api/admin/products");
+      const json = await call({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: selected, product: edit }) }, `Datos guardados. ${savedText}`, "/api/admin/products");
+      // Volver a lo guardado (p. ej. el total del fardo ya convertido a precio por unidad)
+      const saved = json?.products?.find((x) => x.code === selected);
+      if (saved) setEdit(toForm(saved));
     } catch (e) {
       setStatus({ type: "error", text: e.message });
     }

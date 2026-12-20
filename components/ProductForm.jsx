@@ -1,13 +1,18 @@
 "use client";
 import { CATEGORIES } from "@/lib/config";
 
-export const EMPTY_PRODUCT = { code: "", name: "", category: "otros", description: "", prices: { unit: "", dozen: "", bundle: "", distributor: "" } };
+export const EMPTY_PRODUCT = { code: "", name: "", category: "otros", description: "", prices: { unit: "", dozen: "", bundle: "", distributor: "" }, bundleQty: "", bundleTotal: false };
 
 // Campos del producto. value/onChange con la forma de EMPTY_PRODUCT; los precios se validan en el servidor.
 // onScanCode / onPricePhoto: botones para leer el código de barras y los precios con la cámara (opcionales).
 export default function ProductForm({ value, onChange, codeLocked = false, codeRef, aiState, onScanCode, onPricePhoto, reading }) {
   const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
   const setPrice = (k) => (e) => onChange({ ...value, prices: { ...value.prices, [k]: e.target.value } });
+  // Vista previa del precio por unidad cuando el fardo se escribe como total
+  const qty = Number(value.bundleQty);
+  const raw = String(value.prices.bundle ?? "").replace(/[q\s]/gi, "");
+  const total = Number(raw.includes(".") ? raw.replace(/,/g, "") : raw.replace(",", "."));
+  const each = value.bundleTotal && qty > 0 && total > 0 ? `= Q${(Math.round((total / qty) * 100) / 100).toFixed(2)} c/u` : null;
   const money = (k, label, hint, required = false) => (
     <label className="pf-field">
       <span>{label}{required && " *"}</span>
@@ -55,9 +60,22 @@ export default function ProductForm({ value, onChange, codeLocked = false, codeR
       <div className="pf-prices">
         {money("unit", "Precio unidad", null, true)}
         {money("dozen", "Precio docena", "Por unidad, desde 4")}
-        {money("bundle", "Precio fardo", "Por unidad, desde 24")}
         {money("distributor", "Distribuidor", "Si no hay fardo")}
       </div>
+      <fieldset className="pf-bundle">
+        <legend>Fardo</legend>
+        <label className="pf-field">
+          <span>Unidades por fardo</span>
+          <input inputMode="numeric" pattern="[0-9]*" placeholder="24" value={value.bundleQty ?? ""} onChange={set("bundleQty")} />
+        </label>
+        {money("bundle", "Precio fardo", each || (value.bundleTotal ? "Total del fardo" : "Por unidad"))}
+        <div className="pf-seg" role="radiogroup" aria-label="El precio del fardo es">
+          {[[false, "Precio c/u"], [true, "Total del fardo"]].map(([v, label]) => (
+            <button key={label} type="button" role="radio" aria-checked={!!value.bundleTotal === v} className={!!value.bundleTotal === v ? "on" : ""}
+              onClick={() => onChange({ ...value, bundleTotal: v })}>{label}</button>
+          ))}
+        </div>
+      </fieldset>
     </div>
   );
 }
@@ -69,6 +87,8 @@ export const toForm = (p) => ({
   category: p.category || "otros",
   description: p.description || "",
   prices: Object.fromEntries(["unit", "dozen", "bundle", "distributor"].map((k) => [k, p.prices?.[k] != null ? String(p.prices[k]) : ""])),
+  bundleQty: p.bundleQty ? String(p.bundleQty) : "",
+  bundleTotal: false, // guardado siempre por unidad
 });
 
 const BarcodeIcon = () => (

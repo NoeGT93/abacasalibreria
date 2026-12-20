@@ -108,13 +108,17 @@ export default function NewProduct() {
         ...f,
         code: f.code || json.code,
         prices: Object.fromEntries(Object.entries(f.prices).map(([k, v]) => [k, json.prices[k] || v])),
+        ...(json.prices.bundle && { bundleTotal: json.bundleTotal }),
+        bundleQty: json.bundleQty || f.bundleQty,
       }));
       const differs = json.code && form.code && json.code.toUpperCase() !== form.code.trim().toUpperCase();
       setStatus({
         type: differs ? "error" : "ok",
         text: differs
           ? `Ojo: la pantalla muestra el código ${json.code}, distinto del escaneado (${form.code}). Revisa antes de publicar.`
-          : "Precios copiados de la foto. Revísalos antes de publicar.",
+          : json.bundleTotal && !json.bundleQty && !form.bundleQty
+            ? "Precios copiados. El fardo parece ser el total: escribe cuántas unidades trae para calcular el precio por unidad."
+            : "Precios copiados de la foto. Revísalos antes de publicar.",
       });
     } catch (e) {
       setStatus({ type: "error", text: e.message });
