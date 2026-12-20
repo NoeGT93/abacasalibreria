@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "abacsa-libreria",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "abacsa-libreria" }],
+  // Fotografías y su asociación con los códigos (lib/photos.js)
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "abacsa-libreria-fotos" }],
+  // Máx. 10 intentos de inicio de sesión del admin por minuto (app/api/admin/session)
+  "ratelimits": [{ "name": "LOGIN_LIMITER", "namespace_id": "3001", "simple": { "limit": 10, "period": 60 } },
+    // Máx. 60 avisos del contador propio por visitante y minuto (app/api/m)
+    { "name": "METRICS_LIMITER", "namespace_id": "3002", "simple": { "limit": 60, "period": 60 } }],
+  // Workers AI: reconoce el producto en la foto (app/api/admin/identify)
+  "ai": { "binding": "AI", "remote": true },
+  // Sin URLs públicas por versión: solo responde el dominio principal
+  "preview_urls": false,
+  "observability": { "enabled": true }
+  // Secreto (no va en el repositorio): npx wrangler secret put ADMIN_PASSWORD
+}
